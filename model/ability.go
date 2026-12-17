@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/dto"
@@ -110,57 +111,98 @@ func GetChannel(
 	model string,
 	retry int,
 	filters []dto.ChannelFilter,
-) (*Channel, error) {
+) (*Channel, string, error) {
 	var abilities []Ability
 	err := DB.Where(commonGroupCol+" = ? and model = ? and enabled = ?", group, model, true).Order("priority DESC, weight DESC").Find(&abilities).Error
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	abilities = filterAbilitiesByConstraints(abilities, model, filters)
-	if len(abilities) > 0 {
-		priorities := make([]int64, 0)
-		seen := make(map[int64]bool)
+	if len(abilities) == 0 {
+		return nil, "", nil
+	}
+
+	// Cooldowns are tracked per upstream account, which lives on the channel
+	// row, so resolve the candidate channels once.
+	channelIDs := make([]int, 0, len(abilities))
+	seenChannel := make(map[int]struct{}, len(abilities))
+	for _, ability := range abilities {
+		if _, ok := seenChannel[ability.ChannelId]; ok {
+			continue
+		}
+		seenChannel[ability.ChannelId] = struct{}{}
+		channelIDs = append(channelIDs, ability.ChannelId)
+	}
+	var candidateChannels []*Channel
+	if err := DB.Where("id IN ?", channelIDs).Find(&candidateChannels).Error; err != nil {
+		return nil, "", err
+	}
+	channelsByID := make(map[int]*Channel, len(candidateChannels))
+	for _, channel := range candidateChannels {
+		channelsByID[channel.Id] = channel
+	}
+
+	priorities := make([]int64, 0)
+	seen := make(map[int64]bool)
+	for _, ability := range abilities {
+		priority := int64(0)
+		if ability.Priority != nil {
+			priority = *ability.Priority
+		}
+		if !seen[priority] {
+			seen[priority] = true
+			priorities = append(priorities, priority)
+		}
+	}
+	sort.Slice(priorities, func(i, j int) bool { return priorities[i] > priorities[j] })
+	// retry selects the priority tier from the full list so an account
+	// cooldown never changes which tier a retry lands on.
+	if retry >= len(priorities) {
+		retry = len(priorities) - 1
+	}
+	now := time.Now()
+	// Build the tier's channels on demand from the resolved candidate rows.
+	tierChannels := func(priority int64) []*Channel {
+		var tier []*Channel
 		for _, ability := range abilities {
-			priority := int64(0)
+			p := int64(0)
 			if ability.Priority != nil {
-				priority = *ability.Priority
+				p = *ability.Priority
 			}
-			if !seen[priority] {
-				seen[priority] = true
-				priorities = append(priorities, priority)
+			if p == priority {
+				if ch, ok := channelsByID[ability.ChannelId]; ok {
+					tier = append(tier, ch)
+				}
 			}
 		}
-		sort.Slice(priorities, func(i, j int) bool { return priorities[i] > priorities[j] })
-		if retry >= len(priorities) {
-			retry = len(priorities) - 1
-		}
-		targetPriority := priorities[retry]
-		abilities = lo.Filter(abilities, func(ability Ability, _ int) bool {
-			return ability.Priority == nil && targetPriority == 0 || ability.Priority != nil && *ability.Priority == targetPriority
-		})
+		return tier
 	}
-	channel := Channel{}
-	if len(abilities) > 0 {
-		// Randomly choose one
-		weightSum := uint(0)
-		for _, ability_ := range abilities {
-			weightSum += ability_.Weight + 10
+	var requestedTier []*Channel
+	for i := retry; i < len(priorities); i++ {
+		tier := tierChannels(priorities[i])
+		if i == retry {
+			requestedTier = tier
 		}
-		// Randomly choose one
-		weight := common.GetRandomInt(int(weightSum))
-		for _, ability_ := range abilities {
-			weight -= int(ability_.Weight) + 10
-			//log.Printf("weight: %d, ability weight: %d", weight, *ability_.Weight)
-			if weight <= 0 {
-				channel.Id = ability_.ChannelId
-				break
+		if slot, ok := nextAccountSlot(group, model, priorities[i], tier, now); ok {
+			channel, exists := channelsByID[slot.channelID]
+			if !exists {
+				return nil, "", fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", slot.channelID)
 			}
+			return channel, slot.rawKey, nil
 		}
-	} else {
-		return nil, nil
 	}
-	err = DB.First(&channel, "id = ?", channel.Id).Error
-	return &channel, err
+	// Every tier at or below the requested one is cooling down. Retrying the
+	// requested tier's rotation head is better than failing the request
+	// outright.
+	slot, _ := nextAccountSlot(group, model, priorities[retry], requestedTier, now)
+	if slot.channelID == 0 {
+		return nil, "", nil
+	}
+	channel, exists := channelsByID[slot.channelID]
+	if !exists {
+		return nil, "", fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", slot.channelID)
+	}
+	return channel, slot.rawKey, nil
 }
 
 // filterAbilitiesByConstraints applies the same ChannelSatisfiesFilters

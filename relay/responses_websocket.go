@@ -259,7 +259,15 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 			return types.NewError(err, types.ErrorCodeBadResponse, types.ErrOptionWithSkipRetry())
 		}
 	} else {
-		retry := &service.RetryParam{Ctx: c, TokenGroup: common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup), ModelName: modelName, RequestPath: c.Request.URL.Path, Retry: common.GetPointer(0)}
+		retry := &service.RetryParam{
+			Ctx:            c,
+			TokenGroup:     common.GetContextKeyString(c, appconstant.ContextKeyUsingGroup),
+			ModelName:      modelName,
+			RequestPath:    c.Request.URL.Path,
+			Retry:          common.GetPointer(0),
+			RateLimitRetry: 0,
+			UsedChannels:   make(map[int]struct{}),
+		}
 		for ; retry.GetRetry() <= common.RetryTimes; retry.IncreaseRetry() {
 			var channel *appmodel.Channel
 			channel, apiErr = selectResponsesWSChannel(c, modelName, retry)
@@ -267,6 +275,7 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				return apiErr
 			}
 			addResponsesWSUsedChannel(c, channel.Id)
+			retry.MarkChannelUsed(channel.Id)
 			if info == nil {
 				info = relaycommon.GenRelayInfoResponses(c, &create.Request)
 				info.IsStream = true
@@ -296,6 +305,20 @@ func (s *responsesWSSession) runCall(c *gin.Context, state *responsesWSCallState
 				service.ResetStatusCode(apiErr, c.GetString("status_code_mapping"))
 				info.LastError = apiErr
 				service.ProcessChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, info.ApiKey, channel.GetAutoBan()), apiErr, info)
+				
+				// Special handling for 429 rate-limit errors
+				if apiErr.StatusCode == http.StatusTooManyRequests {
+					retry.IncreaseRateLimitRetry()
+					// Use conservative channel count estimation for WebSocket
+					estimatedChannels := max(retry.GetUsedChannelCount()*3, 10)
+					if retry.RateLimitRetry >= 100 || 
+					   (retry.GetUsedChannelCount() >= estimatedChannels && retry.GetRetry() >= common.RetryTimes) {
+						return apiErr
+					}
+					retry.ResetRetryNextTry()
+					continue
+				}
+				
 				if service.ShouldRetryRelayError(c, apiErr, common.RetryTimes-retry.GetRetry()) {
 					continue
 				}

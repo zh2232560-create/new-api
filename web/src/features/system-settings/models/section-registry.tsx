@@ -79,6 +79,10 @@ const MODELS_SECTIONS = [
           AutomaticDisableKeywords: settings.AutomaticDisableKeywords,
           AutomaticDisableStatusCodes: settings.AutomaticDisableStatusCodes,
           AutomaticRetryStatusCodes: settings.AutomaticRetryStatusCodes,
+          'model_cooldown_setting.enabled':
+            settings['model_cooldown_setting.enabled'],
+          'model_cooldown_setting.seconds':
+            settings['model_cooldown_setting.seconds'],
           'monitor_setting.auto_test_channel_enabled':
             settings['monitor_setting.auto_test_channel_enabled'],
           'monitor_setting.auto_test_channel_minutes':

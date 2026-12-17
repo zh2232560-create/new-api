@@ -24,14 +24,30 @@ import { requireServerSuccess } from '@/lib/server-error-message'
 
 import { getPricing } from '../api'
 
-export function usePricingData(enabled = true) {
+export interface UsePricingDataOptions {
+  enabled?: boolean
+  errorToast?: boolean
+  internalServerErrorRedirect?: boolean
+}
+
+export function usePricingData(
+  enabledOrOptions: boolean | UsePricingDataOptions = true
+) {
+  const options =
+    typeof enabledOrOptions === 'boolean'
+      ? { enabled: enabledOrOptions }
+      : enabledOrOptions
   const { status } = useStatus()
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['pricing'],
     queryFn: async () => requireServerSuccess(await getPricing()),
     staleTime: 5 * 60 * 1000,
-    enabled,
+    enabled: options.enabled ?? true,
+    meta: {
+      errorToast: options.errorToast,
+      internalServerErrorRedirect: options.internalServerErrorRedirect,
+    },
   })
 
   // Ensure rates never reach zero to prevent division errors

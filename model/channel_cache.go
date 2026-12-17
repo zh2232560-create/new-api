@@ -3,7 +3,6 @@ package model
 import (
 	"errors"
 	"fmt"
-	"math/rand"
 	"sort"
 	"strings"
 	"sync"
@@ -97,6 +96,10 @@ func InitChannelCache() {
 	channelsIDM = newChannelId2channel
 	channel2advancedCustomConfig = newChannel2advancedCustomConfig
 	channelSyncLock.Unlock()
+	// Account rotations rebuild lazily from a membership/priority/key
+	// fingerprint (see tierSignature). Do NOT wipe them here: the periodic
+	// sync would restart every rotation at its first account, so sparse
+	// traffic would keep hitting the same channel.
 	// Lock ordering: InvalidatePricingCache acquires updatePricingLock, and
 	// GetPricing (holding updatePricingLock) nests channelSyncLock.RLock via
 	// loadPricingAdvancedCustomConfigs. channelSyncLock MUST be released before
@@ -119,7 +122,7 @@ func GetRandomSatisfiedChannel(
 	model string,
 	retry int,
 	filters []dto.ChannelFilter,
-) (*Channel, error) {
+) (*Channel, string, error) {
 	// if memory cache is disabled, get channel directly from database
 	if !common.MemoryCacheEnabled {
 		return GetChannel(group, model, retry, filters)
@@ -138,82 +141,81 @@ func GetRandomSatisfiedChannel(
 	}
 
 	if len(channels) == 0 {
-		return nil, nil
+		return nil, "", nil
 	}
 
-	if len(channels) == 1 {
-		if channel, ok := channelsIDM[channels[0]]; ok {
-			return channel, nil
-		}
-		return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channels[0])
-	}
-
-	uniquePriorities := make(map[int]bool)
+	candidates := make([]*Channel, 0, len(channels))
 	for _, channelId := range channels {
-		if channel, ok := channelsIDM[channelId]; ok {
-			uniquePriorities[int(channel.GetPriority())] = true
-		} else {
-			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
+		channel, ok := channelsIDM[channelId]
+		if !ok {
+			return nil, "", fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
 		}
+		candidates = append(candidates, channel)
 	}
-	var sortedUniquePriorities []int
+
+	// A single candidate has no alternative, so try it even while cooling down.
+	if len(candidates) == 1 {
+		key := ""
+		if !candidates[0].ChannelInfo.IsMultiKey {
+			key = candidates[0].Key
+		}
+		return candidates[0], key, nil
+	}
+
+	uniquePriorities := make(map[int64]bool)
+	for _, channel := range candidates {
+		uniquePriorities[channel.GetPriority()] = true
+	}
+	var sortedUniquePriorities []int64
 	for priority := range uniquePriorities {
 		sortedUniquePriorities = append(sortedUniquePriorities, priority)
 	}
-	sort.Sort(sort.Reverse(sort.IntSlice(sortedUniquePriorities)))
+	sort.Slice(sortedUniquePriorities, func(i, j int) bool { return sortedUniquePriorities[i] > sortedUniquePriorities[j] })
 
-	if retry >= len(uniquePriorities) {
-		retry = len(uniquePriorities) - 1
+	// retry selects the priority tier. The tier list is built from every
+	// candidate so account cooldowns never shift which tier a retry lands on;
+	// cooldown only removes accounts inside the tier being tried.
+	if retry >= len(sortedUniquePriorities) {
+		retry = len(sortedUniquePriorities) - 1
 	}
-	targetPriority := int64(sortedUniquePriorities[retry])
-
-	// get the priority for the given retry number
-	var sumWeight = 0
-	var targetChannels []*Channel
-	for _, channelId := range channels {
-		if channel, ok := channelsIDM[channelId]; ok {
-			if channel.GetPriority() == targetPriority {
-				sumWeight += channel.GetWeight()
-				targetChannels = append(targetChannels, channel)
+	now := time.Now()
+	var requestedTier []*Channel
+	requestedPriority := sortedUniquePriorities[retry]
+	// Walk tiers from the requested one downward, using each tier's round-robin
+	// rotation so every account inside the tier is served before any repeats.
+	// Priority still decides which tier is tried first; the queue only evens
+	// out load within a tier.
+	for i := retry; i < len(sortedUniquePriorities); i++ {
+		priority := sortedUniquePriorities[i]
+		var tier []*Channel
+		for _, channel := range candidates {
+			if channel.GetPriority() == priority {
+				tier = append(tier, channel)
 			}
-		} else {
-			return nil, fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", channelId)
+		}
+		if i == retry {
+			requestedTier = tier
+		}
+		if slot, ok := nextAccountSlot(group, model, priority, tier, now); ok {
+			channel, exists := channelsIDM[slot.channelID]
+			if !exists {
+				return nil, "", fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", slot.channelID)
+			}
+			return channel, slot.rawKey, nil
 		}
 	}
-
-	if len(targetChannels) == 0 {
-		return nil, errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, targetPriority))
+	// Every tier at or below the requested one is cooling down. Retrying the
+	// requested tier's rotation head is better than failing the request
+	// outright.
+	slot, _ := nextAccountSlot(group, model, requestedPriority, requestedTier, now)
+	if slot.channelID == 0 {
+		return nil, "", errors.New(fmt.Sprintf("no channel found, group: %s, model: %s, priority: %d", group, model, requestedPriority))
 	}
-
-	// smoothing factor and adjustment
-	smoothingFactor := 1
-	smoothingAdjustment := 0
-
-	if sumWeight == 0 {
-		// when all channels have weight 0, set sumWeight to the number of channels and set smoothing adjustment to 100
-		// each channel's effective weight = 100
-		sumWeight = len(targetChannels) * 100
-		smoothingAdjustment = 100
-	} else if sumWeight/len(targetChannels) < 10 {
-		// when the average weight is less than 10, set smoothing factor to 100
-		smoothingFactor = 100
+	channel, exists := channelsIDM[slot.channelID]
+	if !exists {
+		return nil, "", fmt.Errorf("数据库一致性错误，渠道# %d 不存在，请联系管理员修复", slot.channelID)
 	}
-
-	// Calculate the total weight of all channels up to endIdx
-	totalWeight := sumWeight * smoothingFactor
-
-	// Generate a random value in the range [0, totalWeight)
-	randomWeight := rand.Intn(totalWeight)
-
-	// Find a channel based on its weight
-	for _, channel := range targetChannels {
-		randomWeight -= channel.GetWeight()*smoothingFactor + smoothingAdjustment
-		if randomWeight < 0 {
-			return channel, nil
-		}
-	}
-	// return null if no channel is not found
-	return nil, errors.New("channel not found")
+	return channel, slot.rawKey, nil
 }
 
 func CacheGetChannel(id int) (*Channel, error) {

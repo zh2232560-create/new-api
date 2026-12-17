@@ -211,6 +211,42 @@ it('lets a local handler own notifications when automatic error toasts are disab
   client.clear()
 })
 
+it('redirects unhandled 500 queries but keeps pages that render their own fallback mounted', async () => {
+  const onInternalServerError = vi.fn()
+  const client = createAppQueryClient(onInternalServerError)
+  const notify = vi.spyOn(toast, 'error').mockReturnValue('error')
+  const serverUnavailable = () =>
+    Object.assign(new Error('Service unavailable'), {
+      response: { status: 500 },
+    })
+
+  await expect(
+    client.fetchQuery({
+      queryKey: ['unhandled-500'],
+      queryFn: async () => {
+        throw serverUnavailable()
+      },
+      retry: false,
+    })
+  ).rejects.toThrow('Service unavailable')
+  expect(onInternalServerError).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledTimes(1)
+
+  await expect(
+    client.fetchQuery({
+      queryKey: ['inline-500'],
+      queryFn: async () => {
+        throw serverUnavailable()
+      },
+      retry: false,
+      meta: { errorToast: false, internalServerErrorRedirect: false },
+    })
+  ).rejects.toThrow('Service unavailable')
+  expect(onInternalServerError).toHaveBeenCalledTimes(1)
+  expect(notify).toHaveBeenCalledTimes(1)
+  client.clear()
+})
+
 it('keeps cancellations silent even after wrapping them in another error', () => {
   const notify = vi.spyOn(toast, 'error').mockReturnValue('error')
   for (const error of [

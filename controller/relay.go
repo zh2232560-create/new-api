@@ -133,11 +133,13 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 	}()
 
 	retryParam := &service.RetryParam{
-		Ctx:         c,
-		TokenGroup:  relayInfo.TokenGroup,
-		ModelName:   relayInfo.OriginModelName,
-		RequestPath: c.Request.URL.Path,
-		Retry:       common.GetPointer(0),
+		Ctx:            c,
+		TokenGroup:     relayInfo.TokenGroup,
+		ModelName:      relayInfo.OriginModelName,
+		RequestPath:    c.Request.URL.Path,
+		Retry:          common.GetPointer(0),
+		RateLimitRetry: 0,
+		UsedChannels:   make(map[int]struct{}),
 	}
 	relayInfo.RetryIndex = 0
 	relayInfo.LastError = nil
@@ -151,6 +153,7 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 			break
 		}
 		addUsedChannel(c, channel.Id)
+		retryParam.MarkChannelUsed(channel.Id)
 		if billingErr := service.PrepareTieredBillingForSelectedGroup(c, relayInfo); billingErr != nil {
 			newAPIError = billingErr
 			break
@@ -189,6 +192,25 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError, relayInfo)
 
+		// Special handling for 429 rate-limit errors: do not count against general retry limit
+		if newAPIError.StatusCode == http.StatusTooManyRequests {
+			retryParam.IncreaseRateLimitRetry()
+			
+			// Get total available channels for this request
+			totalChannels := getTotalAvailableChannels(c, relayInfo, retryParam)
+			
+			if shouldStopRateLimitRetry(retryParam, totalChannels) {
+				logger.LogWarn(c, "rate-limit retry exhausted (rate_limit_retries=%d, used_channels=%d, total_channels=%d, general_retries=%d)",
+					retryParam.RateLimitRetry, retryParam.GetUsedChannelCount(), totalChannels, retryParam.GetRetry())
+				break
+			}
+			
+			// For 429 errors, do not increment the general retry counter on the next iteration
+			retryParam.ResetRetryNextTry()
+			continue
+		}
+
+		// For non-429 errors, use the standard retry logic
 		if !shouldRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
 			break
 		}
@@ -284,6 +306,44 @@ func getChannel(c *gin.Context, info *relaycommon.RelayInfo, retryParam *service
 
 func shouldRetry(c *gin.Context, openaiErr *types.NewAPIError, retryTimes int) bool {
 	return service.ShouldRetryRelayError(c, openaiErr, retryTimes)
+}
+
+// maxRateLimitRetries defines the upper bound for 429 rate-limit retries.
+// This limit is separate from the general RetryTimes and allows the system
+// to exhaust all available channels when facing upstream rate limits.
+const maxRateLimitRetries = 100
+
+// shouldStopRateLimitRetry determines whether to stop retrying after a 429 error.
+// It applies limits independent of the general retry counter to maximize channel
+// utilization when facing upstream rate limits.
+func shouldStopRateLimitRetry(retryParam *service.RetryParam, totalAvailableChannels int) bool {
+	// Hard limit: prevent infinite retries
+	if retryParam.RateLimitRetry >= maxRateLimitRetries {
+		return true
+	}
+	
+	// If we've tried all available channels and exhausted general retries, stop
+	if retryParam.GetUsedChannelCount() >= totalAvailableChannels && 
+	   retryParam.GetRetry() >= common.RetryTimes {
+		return true
+	}
+	
+	return false
+}
+
+// getTotalAvailableChannels estimates the total number of channels available for
+// the current request. This is used to determine when to stop retrying 429 errors.
+func getTotalAvailableChannels(c *gin.Context, relayInfo *relaycommon.RelayInfo, retryParam *service.RetryParam) int {
+	// For 429 retry logic, we use a conservative estimate:
+	// - Assume at least 2x the number of channels we've already tried
+	// - This allows the system to discover more channels as it retries
+	// - The hard limit (maxRateLimitRetries) prevents infinite loops
+	used := retryParam.GetUsedChannelCount()
+	if used > 0 {
+		return used * 3 // Conservative multiplier: allow trying 3x more channels
+	}
+	// Minimum fallback if no channels tried yet (should not happen in practice)
+	return 10
 }
 
 func processChannelError(c *gin.Context, channelError types.ChannelError, err *types.NewAPIError, relayInfo *relaycommon.RelayInfo) {
@@ -476,11 +536,13 @@ func executeTaskSubmissionWith(
 	}
 
 	retryParam := &service.RetryParam{
-		Ctx:         c,
-		TokenGroup:  relayInfo.TokenGroup,
-		ModelName:   relayInfo.OriginModelName,
-		RequestPath: c.Request.URL.Path,
-		Retry:       common.GetPointer(0),
+		Ctx:            c,
+		TokenGroup:     relayInfo.TokenGroup,
+		ModelName:      relayInfo.OriginModelName,
+		RequestPath:    c.Request.URL.Path,
+		Retry:          common.GetPointer(0),
+		RateLimitRetry: 0,
+		UsedChannels:   make(map[int]struct{}),
 	}
 
 	for ; retryParam.GetRetry() <= common.RetryTimes; retryParam.IncreaseRetry() {
@@ -512,6 +574,7 @@ func executeTaskSubmissionWith(
 		diagnostics.attempt(retryParam.GetRetry()+1, channel, relayInfo.LockedChannel != nil)
 
 		addUsedChannel(c, channel.Id)
+		retryParam.MarkChannelUsed(channel.Id)
 		bodyStorage, bodyErr := common.GetBodyStorage(c)
 		if bodyErr != nil {
 			stage = "read_body"
@@ -544,6 +607,25 @@ func executeTaskSubmissionWith(
 				relayInfo)
 		}
 
+		// Special handling for 429 rate-limit errors in task submissions
+		if taskErr.StatusCode == http.StatusTooManyRequests {
+			retryParam.IncreaseRateLimitRetry()
+			
+			totalChannels := getTotalAvailableChannels(c, relayInfo, retryParam)
+			
+			if shouldStopRateLimitRetry(retryParam, totalChannels) {
+				logger.LogWarn(c, "task rate-limit retry exhausted (rate_limit_retries=%d, used_channels=%d, total_channels=%d, general_retries=%d)",
+					retryParam.RateLimitRetry, retryParam.GetUsedChannelCount(), totalChannels, retryParam.GetRetry())
+				diagnostics.attemptFailed(retryParam.GetRetry()+1, channel, taskErr, false)
+				break
+			}
+			
+			diagnostics.attemptFailed(retryParam.GetRetry()+1, channel, taskErr, true)
+			retryParam.ResetRetryNextTry()
+			continue
+		}
+
+		// For non-429 errors, use the standard retry logic
 		willRetry := shouldRetryTaskRelay(c, channel.Id, taskErr, common.RetryTimes-retryParam.GetRetry())
 		diagnostics.attemptFailed(retryParam.GetRetry()+1, channel, taskErr, willRetry)
 		if !willRetry {

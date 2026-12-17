@@ -38,12 +38,14 @@ func AppendTaskPluginIdentityFilter(c *gin.Context, pluginKey string) {
 }
 
 type RetryParam struct {
-	Ctx          *gin.Context
-	TokenGroup   string
-	ModelName    string
-	RequestPath  string
-	Retry        *int
-	resetNextTry bool
+	Ctx             *gin.Context
+	TokenGroup      string
+	ModelName       string
+	RequestPath     string
+	Retry           *int
+	RateLimitRetry  int            // 429 rate-limit specific retry count, not subject to RetryTimes
+	UsedChannels    map[int]struct{} // Track channels already attempted
+	resetNextTry    bool
 }
 
 func (p *RetryParam) GetRetry() int {
@@ -66,6 +68,29 @@ func (p *RetryParam) IncreaseRetry() {
 		p.Retry = new(int)
 	}
 	*p.Retry++
+}
+
+// IncreaseRateLimitRetry increments the 429-specific retry counter.
+// This counter is independent of the general Retry counter and is not
+// subject to the RetryTimes limit.
+func (p *RetryParam) IncreaseRateLimitRetry() {
+	p.RateLimitRetry++
+}
+
+// MarkChannelUsed records that a channel has been attempted.
+func (p *RetryParam) MarkChannelUsed(channelID int) {
+	if p.UsedChannels == nil {
+		p.UsedChannels = make(map[int]struct{})
+	}
+	p.UsedChannels[channelID] = struct{}{}
+}
+
+// GetUsedChannelCount returns the number of unique channels attempted.
+func (p *RetryParam) GetUsedChannelCount() int {
+	if p.UsedChannels == nil {
+		return 0
+	}
+	return len(p.UsedChannels)
 }
 
 func (p *RetryParam) ResetRetryNextTry() {
@@ -109,6 +134,7 @@ func (p *RetryParam) ResetRetryNextTry() {
 //	         分组B, 优先级1
 func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, error) {
 	var channel *model.Channel
+	var accountKey string
 	var err error
 	selectGroup := param.TokenGroup
 	userGroup := common.GetContextKeyString(param.Ctx, constant.ContextKeyUserGroup)
@@ -143,7 +169,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			}
 			logger.LogDebug(param.Ctx, "Auto selecting group: %s, priorityRetry: %d", autoGroup, priorityRetry)
 
-			channel, _ = model.GetRandomSatisfiedChannel(
+			channel, accountKey, _ = model.GetRandomSatisfiedChannel(
 				autoGroup,
 				param.ModelName,
 				priorityRetry,
@@ -186,7 +212,7 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 			break
 		}
 	} else {
-		channel, err = model.GetRandomSatisfiedChannel(
+		channel, accountKey, err = model.GetRandomSatisfiedChannel(
 			param.TokenGroup,
 			param.ModelName,
 			param.GetRetry(),
@@ -195,6 +221,11 @@ func CacheGetRandomSatisfiedChannel(param *RetryParam) (*model.Channel, string, 
 		if err != nil {
 			return nil, param.TokenGroup, err
 		}
+	}
+	// A chosen account carries its exact key; record it so the downstream
+	// SetupContextForSelectedChannel reuses it instead of re-picking randomly.
+	if channel != nil && accountKey != "" {
+		common.SetContextKey(param.Ctx, constant.ContextKeyChannelKey, accountKey)
 	}
 	return channel, selectGroup, nil
 }
