@@ -31,26 +31,44 @@ export function AuthLayout({ children }: AuthLayoutProps) {
   const { systemName, logo, loading } = useSystemConfig()
 
   return (
-    <div className='relative grid h-svh max-w-none'>
+    <div className='bg-background relative isolate grid h-svh max-w-none overflow-hidden'>
+      <div
+        aria-hidden
+        className='pointer-events-none absolute inset-0 -z-10 opacity-90'
+        style={{
+          backgroundImage: [
+            'radial-gradient(ellipse 46% 52% at 18% 14%, color-mix(in srgb, var(--primary) 20%, transparent) 0%, transparent 72%)',
+            'radial-gradient(ellipse 40% 42% at 82% 18%, color-mix(in srgb, var(--info) 15%, transparent) 0%, transparent 72%)',
+            'radial-gradient(ellipse 42% 38% at 58% 92%, color-mix(in srgb, var(--destructive) 9%, transparent) 0%, transparent 72%)',
+            'linear-gradient(var(--border) 1px, transparent 1px)',
+            'linear-gradient(90deg, var(--border) 1px, transparent 1px)',
+          ].join(', '),
+          backgroundSize: 'auto, auto, auto, 64px 64px, 64px 64px',
+          maskImage:
+            'linear-gradient(to bottom, black 12%, rgba(0, 0, 0, 0.5) 78%, transparent 100%)',
+          WebkitMaskImage:
+            'linear-gradient(to bottom, black 12%, rgba(0, 0, 0, 0.5) 78%, transparent 100%)',
+        }}
+      />
       <Link
         to='/'
         className='absolute top-4 left-4 z-10 flex items-center gap-2 transition-opacity hover:opacity-80 sm:top-8 sm:left-8'
       >
         <div className='relative h-8 w-8'>
           {loading ? (
-            <Skeleton className='absolute inset-0 rounded-full' />
+            <Skeleton className='absolute inset-0 rounded-lg' />
           ) : (
             <img
               src={logo}
               alt={t('Logo')}
-              className='h-8 w-8 rounded-full object-cover'
+              className='border-border/70 h-8 w-8 rounded-lg border bg-[#f7f4ea] object-contain p-1 shadow-[0_8px_24px_rgba(0,0,0,0.18)]'
             />
           )}
         </div>
         {loading ? (
           <Skeleton className='h-6 w-24' />
         ) : (
-          <h1 className='text-xl font-medium'>{systemName}</h1>
+          <h1 className='text-foreground text-xl font-medium'>{systemName}</h1>
         )}
       </Link>
       <div className='container flex items-center pt-16 sm:pt-0'>

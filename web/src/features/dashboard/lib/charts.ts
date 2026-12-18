@@ -16,8 +16,6 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 For commercial licensing, please contact support@quantumnous.com
 */
-import { dataScheme as vchartDefaultDataScheme } from '@visactor/vchart/esm/theme/color-scheme/builtin/default'
-
 import { MAX_CHART_TREND_POINTS } from '@/features/dashboard/constants'
 import type {
   QuotaDataItem,
@@ -39,14 +37,24 @@ type TooltipLineItem = {
   shapeSize?: number
 }
 
-export function getDashboardChartColors(domainLength: number): string[] {
-  const scheme =
-    vchartDefaultDataScheme.find(
-      (item) => !item.maxDomainLength || domainLength <= item.maxDomainLength
-    ) ?? vchartDefaultDataScheme[vchartDefaultDataScheme.length - 1]
+const DASHBOARD_CHART_COLORS = [
+  '#2CD3BC',
+  '#67E2FF',
+  '#F5C259',
+  '#F4664A',
+  '#9DE7DC',
+  '#4FA89C',
+  '#D9A441',
+  '#D85B45',
+  '#6FA89F',
+  '#B7D9D2',
+]
 
-  return scheme.scheme.filter(
-    (color): color is string => typeof color === 'string'
+export function getDashboardChartColors(domainLength: number): string[] {
+  const count = Math.max(1, domainLength)
+  return Array.from(
+    { length: count },
+    (_, index) => DASHBOARD_CHART_COLORS[index % DASHBOARD_CHART_COLORS.length]
   )
 }
 
@@ -265,7 +273,7 @@ export function processChartData(
   const modelColorRange = getDashboardChartColors(modelColorDomain.length)
   const otherColor = modelColorRange[modelColorDomain.indexOf(otherLabel)]
   const otherTooltipColor =
-    typeof otherColor === 'string' ? otherColor : '#FF8A00'
+    typeof otherColor === 'string' ? otherColor : '#F5C259'
   const modelColor = {
     type: 'ordinal',
     domain: modelColorDomain,
@@ -689,16 +697,16 @@ export function processChartData(
 }
 
 const USER_COLORS = [
-  '#5B8FF9',
-  '#5AD8A6',
-  '#F6BD16',
-  '#E8684A',
-  '#6DC8EC',
-  '#9270CA',
-  '#FF9D4D',
-  '#269A99',
-  '#FF99C3',
-  '#5D7092',
+  '#2CD3BC',
+  '#67E2FF',
+  '#F5C259',
+  '#F4664A',
+  '#9DE7DC',
+  '#4FA89C',
+  '#D9A441',
+  '#D85B45',
+  '#6FA89F',
+  '#B7D9D2',
 ]
 
 export function processUserChartData(

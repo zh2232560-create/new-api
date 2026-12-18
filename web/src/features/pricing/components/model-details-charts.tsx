@@ -52,14 +52,12 @@ function formatDayLabel(date: string): string {
 
 function getChartThemeTokens(resolvedTheme: string) {
   return {
-    textColor:
-      resolvedTheme === 'dark'
-        ? 'rgba(255, 255, 255, 0.68)'
-        : 'rgba(15, 23, 42, 0.58)',
+    textColor: resolvedTheme === 'dark' ? '#92b6ae' : '#4f6f68',
     gridColor:
       resolvedTheme === 'dark'
-        ? 'rgba(255, 255, 255, 0.12)'
-        : 'rgba(15, 23, 42, 0.12)',
+        ? 'rgba(132, 219, 201, 0.14)'
+        : 'rgba(18, 81, 71, 0.13)',
+    pointStroke: resolvedTheme === 'dark' ? '#061614' : '#f7f4ea',
   }
 }
 
@@ -99,7 +97,8 @@ export function LatencyTrendChart(props: {
 }) {
   const { t } = useTranslation()
   const { resolvedTheme, themeReady } = useChartTheme()
-  const { textColor, gridColor } = getChartThemeTokens(resolvedTheme)
+  const { textColor, gridColor, pointStroke } =
+    getChartThemeTokens(resolvedTheme)
 
   const spec = useMemo(() => {
     if (props.series.length === 0) return null
@@ -117,7 +116,7 @@ export function LatencyTrendChart(props: {
       smooth: true,
       point: {
         visible: true,
-        style: { size: 5, stroke: '#ffffff', lineWidth: 1.5 },
+        style: { size: 5, stroke: pointStroke, lineWidth: 1.5 },
       },
       line: {
         style: { lineWidth: 2 },
@@ -155,7 +154,7 @@ export function LatencyTrendChart(props: {
         },
       ],
     }
-  }, [gridColor, props.series, t, textColor])
+  }, [gridColor, pointStroke, props.series, t, textColor])
 
   if (props.series.length === 0) {
     return (
@@ -197,7 +196,8 @@ export function UptimeTrendChart(props: {
 }) {
   const { t } = useTranslation()
   const { resolvedTheme, themeReady } = useChartTheme()
-  const { textColor, gridColor } = getChartThemeTokens(resolvedTheme)
+  const { textColor, gridColor, pointStroke } =
+    getChartThemeTokens(resolvedTheme)
 
   const spec = useMemo(() => {
     if (props.series.length === 0) return null
@@ -224,13 +224,13 @@ export function UptimeTrendChart(props: {
       yField: 'uptime',
       smooth: true,
       line: {
-        style: { stroke: '#10b981', lineWidth: 2 },
+        style: { stroke: '#2cd3bc', lineWidth: 2 },
       },
       point: {
         visible: true,
         style: {
           size: 5,
-          stroke: '#ffffff',
+          stroke: pointStroke,
           lineWidth: 1.5,
           fill: (datum: { uptime: number }) =>
             getSuccessRateColor(datum.uptime),
@@ -283,7 +283,7 @@ export function UptimeTrendChart(props: {
         },
       ],
     }
-  }, [gridColor, props.series, t, textColor])
+  }, [gridColor, pointStroke, props.series, t, textColor])
 
   if (props.series.length === 0) {
     return (
@@ -347,7 +347,7 @@ export function ThroughputBarChart(props: {
       yField: 'group',
       bar: {
         style: {
-          fill: '#6366f1',
+          fill: '#67e2ff',
           ...(barRadius == null ? {} : { cornerRadius: barRadius }),
         },
       },

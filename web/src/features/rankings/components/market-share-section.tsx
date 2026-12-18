@@ -54,23 +54,20 @@ const VENDOR_COLOURS: Record<string, string> = {
   MiniMax: '#a855f7',
   Cohere: '#fb923c',
   Baidu: '#ef4444',
-  Others: '#94a3b8',
+  Others: '#92b6ae',
 }
 
 const FALLBACK_PALETTE = [
-  '#0ea5e9',
-  '#22c55e',
-  '#a855f7',
-  '#f97316',
-  '#14b8a6',
-  '#eab308',
-  '#ec4899',
-  '#84cc16',
-  '#6366f1',
-  '#10b981',
-  '#f43f5e',
-  '#0891b2',
-  '#94a3b8',
+  '#2cd3bc',
+  '#67e2ff',
+  '#f5c259',
+  '#f4664a',
+  '#9de7dc',
+  '#4fa89c',
+  '#d9a441',
+  '#d85b45',
+  '#6fa89f',
+  '#b7d9d2',
 ]
 
 function buildVendorColourMap(names: string[]): Record<string, string> {
@@ -103,14 +100,11 @@ type MarketShareSectionProps = {
 export function MarketShareSection(props: MarketShareSectionProps) {
   const { t } = useTranslation()
   const { resolvedTheme, themeReady } = useChartTheme()
-  const chartTextColor =
-    resolvedTheme === 'dark'
-      ? 'rgba(255, 255, 255, 0.68)'
-      : 'rgba(15, 23, 42, 0.58)'
+  const chartTextColor = resolvedTheme === 'dark' ? '#92b6ae' : '#4f6f68'
   const chartGridColor =
     resolvedTheme === 'dark'
-      ? 'rgba(255, 255, 255, 0.12)'
-      : 'rgba(15, 23, 42, 0.12)'
+      ? 'rgba(132, 219, 201, 0.14)'
+      : 'rgba(18, 81, 71, 0.13)'
 
   const colourMap = useMemo(
     () => buildVendorColourMap(props.history.vendors.map((v) => v.name)),
@@ -286,7 +280,7 @@ function VendorList(props: {
             aria-hidden
             className='size-2.5 shrink-0 rounded-full'
             style={{
-              backgroundColor: props.colourMap[vendor.vendor] ?? '#94a3b8',
+              backgroundColor: props.colourMap[vendor.vendor] ?? '#92b6ae',
             }}
           />
           <VendorLink
