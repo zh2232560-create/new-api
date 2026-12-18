@@ -48,8 +48,8 @@ function toolbarProps(): PricingToolbarProps {
     onGroupChange: vi.fn(),
     onTagChange: vi.fn(),
     vendors: [],
-    groups: ['default', 'premium'],
-    groupRatios: { default: 1, premium: 3 },
+    groups: ['free', 'special-price'],
+    groupRatios: { free: 1, 'special-price': 1 },
     tags: [],
     models: [],
     hasActiveFilters: false,
@@ -125,18 +125,23 @@ describe('pricing controls', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Filter' })
     expect(dialog).toHaveAttribute('data-side', 'left')
     expect(within(dialog).getByRole('button', { name: 'Reset' })).toBeDisabled()
-    await user.click(within(dialog).getByRole('button', { name: /premium/ }))
-    expect(props.onGroupChange).toHaveBeenCalledWith('premium')
+    expect(
+      within(dialog).getByRole('button', { name: /free x0/ })
+    ).toBeVisible()
+    await user.click(
+      within(dialog).getByRole('button', { name: /special-price x0\.025/ })
+    )
+    expect(props.onGroupChange).toHaveBeenCalledWith('special-price')
     rerender(
       <PricingToolbar
         {...props}
-        groupFilter='premium'
+        groupFilter='special-price'
         hasActiveFilters
         activeFilterCount={1}
       />
     )
     expect(
-      within(dialog).getByRole('button', { name: /premium/ })
+      within(dialog).getByRole('button', { name: /special-price x0\.025/ })
     ).toHaveAttribute('aria-pressed', 'true')
     await user.click(within(dialog).getByRole('button', { name: 'Reset' }))
     expect(props.onClearFilters).toHaveBeenCalledOnce()

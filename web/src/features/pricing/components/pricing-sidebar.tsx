@@ -37,6 +37,10 @@ import {
   getEndpointTypeLabels,
   getQuotaTypeLabels,
 } from '../constants'
+import {
+  formatPricingDisplayGroupRatio,
+  getPricingDisplayGroupRatio,
+} from '../lib/display-groups'
 import { hasTaskUsageSchema } from '../lib/dynamic-price'
 import { parseTags } from '../lib/filters'
 import type { PricingModel, PricingVendor } from '../types'
@@ -84,19 +88,15 @@ function countBy(
   return models.reduce((count, model) => count + (predicate(model) ? 1 : 0), 0)
 }
 
-function formatGroupRatio(ratio: number | undefined): string | undefined {
-  if (ratio == null) return undefined
-  const formatted = Number.isInteger(ratio)
-    ? ratio.toString()
-    : ratio.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
-  return `x${formatted}`
-}
-
 function FilterChip(props: {
   option: FilterOption
   active: boolean
   onClick: () => void
 }) {
+  const accessibleLabel = props.option.suffix
+    ? `${props.option.label} ${props.option.suffix}`
+    : props.option.label
+
   return (
     <Button
       type='button'
@@ -104,8 +104,9 @@ function FilterChip(props: {
       size='sm'
       onClick={props.onClick}
       aria-pressed={props.active}
+      aria-label={accessibleLabel}
       className='h-auto max-w-full gap-1.5 px-2 py-1 text-xs'
-      title={props.option.label}
+      title={accessibleLabel}
     >
       {props.option.icon && (
         <span className='shrink-0'>{props.option.icon}</span>
@@ -187,7 +188,9 @@ export function PricingSidebar(props: PricingSidebarProps) {
     ...props.groups.map((group) => ({
       value: group,
       label: group,
-      suffix: formatGroupRatio(props.groupRatios?.[group]),
+      suffix: formatPricingDisplayGroupRatio(
+        getPricingDisplayGroupRatio(group) ?? props.groupRatios?.[group]
+      ),
     })),
   ]
 

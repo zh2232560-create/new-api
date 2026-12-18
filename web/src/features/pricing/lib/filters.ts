@@ -24,6 +24,7 @@ import {
   ENDPOINT_TYPES,
 } from '../constants'
 import type { PricingModel } from '../types'
+import { getModelDisplayGroups } from './display-groups'
 import { hasTaskUsageSchema } from './dynamic-price'
 
 // ----------------------------------------------------------------------------
@@ -68,7 +69,10 @@ export function filterByGroup(
   group: string
 ): PricingModel[] {
   if (group === FILTER_ALL) return models
-  return models.filter((m) => m.enable_groups?.includes(group))
+  return models.filter((m) => {
+    const displayGroups = getModelDisplayGroups(m)
+    return displayGroups.some((displayGroup) => displayGroup === group)
+  })
 }
 
 /**
@@ -190,7 +194,7 @@ export function extractAllTags(models: PricingModel[]): string[] {
     }
   })
 
-  return Array.from(tagSet).sort((a, b) => a.localeCompare(b))
+  return [...tagSet].sort((a, b) => a.localeCompare(b))
 }
 
 /**

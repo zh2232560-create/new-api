@@ -182,8 +182,8 @@ describe('model cards', () => {
     expect(statusStrip).not.toHaveClass('justify-between')
   })
 
-  it('keeps group, endpoint and tag overflow counts with their own metadata', () => {
-    const groups = ['default-with-a-long-group-name', 'premium', 'internal']
+  it('keeps display group, endpoint and tag overflow counts with their own metadata', () => {
+    const displayGroups = ['free x0', 'special-price x0.025', 'official x1']
     const endpoints = ['openai-response', 'openai', 'claude', 'gemini', 'jina']
     const tags = [
       'video-generation',
@@ -196,7 +196,7 @@ describe('model cards', () => {
     render(
       <ModelCard
         model={pricingModel({
-          enable_groups: groups,
+          enable_groups: ['free', 'special-price', 'official'],
           supported_endpoint_types: endpoints,
           tags: tags.join(','),
         })}
@@ -210,10 +210,10 @@ describe('model cards', () => {
       throw new Error('Expected labeled group and endpoint fields')
     }
     const tagField = screen.getByRole('group', { name: 'Tags' })
-    expect(within(groupField).getByText(groups[0])).toBeVisible()
+    expect(within(groupField).getByText(displayGroups[0])).toBeVisible()
     expect(within(groupField).getByText('+2')).toHaveAttribute(
       'title',
-      groups.slice(1).join(', ')
+      displayGroups.slice(1).join(', ')
     )
     expect(
       within(endpointField).getByText('openai-response, openai')
