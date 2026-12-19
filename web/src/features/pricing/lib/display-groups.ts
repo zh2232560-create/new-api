@@ -21,11 +21,12 @@ import type { PricingModel } from '../types'
 export const PRICING_DISPLAY_GROUP_IDS = [
   'free',
   'special-price',
-  'official',
-  'discount',
-  'gpt-discount',
-  'gpt-official',
-  'deepseek-discount',
+  'discount-plus',
+  'discount-pro',
+  'discount-max',
+  'discount-ultra',
+  'image',
+  'video',
 ] as const
 
 export type PricingDisplayGroupId = (typeof PRICING_DISPLAY_GROUP_IDS)[number]
@@ -40,11 +41,12 @@ export const PRICING_DISPLAY_GROUPS: readonly PricingDisplayGroupDefinition[] =
   [
     { id: 'free', ratio: 0 },
     { id: 'special-price', ratio: 0.025 },
-    { id: 'official', ratio: 1 },
-    { id: 'discount', ratio: 0.1 },
-    { id: 'gpt-discount', ratio: 0.06 },
-    { id: 'gpt-official', ratio: 1 },
-    { id: 'deepseek-discount', ratio: 0.05 },
+    { id: 'discount-plus', ratio: 0.1 },
+    { id: 'discount-pro', ratio: 0.2 },
+    { id: 'discount-max', ratio: 0.4 },
+    { id: 'discount-ultra', ratio: 0.5 },
+    { id: 'image', ratio: 1 },
+    { id: 'video', ratio: 1 },
   ]
 
 const displayGroupMap = new Map(

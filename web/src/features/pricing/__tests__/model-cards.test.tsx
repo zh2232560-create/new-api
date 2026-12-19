@@ -183,7 +183,11 @@ describe('model cards', () => {
   })
 
   it('keeps display group, endpoint and tag overflow counts with their own metadata', () => {
-    const displayGroups = ['free x0', 'special-price x0.025', 'official x1']
+    const displayGroups = [
+      'free x0',
+      'special-price x0.025',
+      'discount-max x0.4',
+    ]
     const endpoints = ['openai-response', 'openai', 'claude', 'gemini', 'jina']
     const tags = [
       'video-generation',
@@ -196,7 +200,7 @@ describe('model cards', () => {
     render(
       <ModelCard
         model={pricingModel({
-          enable_groups: ['free', 'special-price', 'official'],
+          enable_groups: ['free', 'special-price', 'discount-max'],
           supported_endpoint_types: endpoints,
           tags: tags.join(','),
         })}

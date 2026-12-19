@@ -46,20 +46,22 @@ describe('pricing display groups', () => {
       [
         'free',
         'special-price',
-        'official',
-        'discount',
-        'gpt-discount',
-        'gpt-official',
-        'deepseek-discount',
+        'discount-plus',
+        'discount-pro',
+        'discount-max',
+        'discount-ultra',
+        'image',
+        'video',
       ].map(getPricingDisplayGroupLabel)
     ).toEqual([
       'free x0',
       'special-price x0.025',
-      'official x1',
-      'discount x0.1',
-      'gpt-discount x0.06',
-      'gpt-official x1',
-      'deepseek-discount x0.05',
+      'discount-plus x0.1',
+      'discount-pro x0.2',
+      'discount-max x0.4',
+      'discount-ultra x0.5',
+      'image x1',
+      'video x1',
     ])
   })
 
@@ -67,10 +69,10 @@ describe('pricing display groups', () => {
     expect(
       getModelDisplayGroups(
         pricingModel({
-          enable_groups: ['vip', 'gpt-discount', 'special-price'],
+          enable_groups: ['vip', 'discount-pro', 'special-price'],
         })
       )
-    ).toEqual(['special-price', 'gpt-discount'])
+    ).toEqual(['special-price', 'discount-pro'])
   })
 
   it('assigns only the configured models to special-price', () => {
@@ -138,18 +140,19 @@ describe('pricing display groups', () => {
     expect(
       filterByGroup(models, 'special-price').map((model) => model.id)
     ).toEqual([1, 3])
-    expect(filterByGroup(models, 'official')).toEqual([])
+    expect(filterByGroup(models, 'discount-plus')).toEqual([])
   })
 
   it('keeps every configured display group in the sidebar order', () => {
     expect(PRICING_DISPLAY_GROUP_IDS).toEqual([
       'free',
       'special-price',
-      'official',
-      'discount',
-      'gpt-discount',
-      'gpt-official',
-      'deepseek-discount',
+      'discount-plus',
+      'discount-pro',
+      'discount-max',
+      'discount-ultra',
+      'image',
+      'video',
     ])
   })
 })
