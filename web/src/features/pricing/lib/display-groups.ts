@@ -61,9 +61,6 @@ const specialPriceModelNames = new Set([
   'Qwen4-35B-A3B',
   'MiMo-V2.6-Flash',
   'Hy4-flash',
-  'claude-haiku-5-5',
-  'claude-opus-5-5',
-  'claude-sonnet-5-5',
 ])
 
 export function formatPricingDisplayGroupRatio(

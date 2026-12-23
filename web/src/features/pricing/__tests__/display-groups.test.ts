@@ -84,15 +84,26 @@ describe('pricing display groups', () => {
       'Qwen4-35B-A3B',
       'MiMo-V2.6-Flash',
       'Hy4-flash',
-      'claude-haiku-5-5',
-      'claude-opus-5-5',
-      'claude-sonnet-5-5',
     ]
     expect(
       modelNames.map((model_name) =>
         getModelDisplayGroupLabels(pricingModel({ model_name }))
       )
     ).toEqual(modelNames.map(() => ['special-price x0.025']))
+  })
+
+  it('does not force removed Claude models into special-price', () => {
+    const models = ['claude-opus-5-5', 'claude-sonnet-5-5']
+    expect(
+      models.map((model_name) =>
+        getModelDisplayGroupLabels(
+          pricingModel({
+            model_name,
+            enable_groups: ['discount-ultra'],
+          })
+        )
+      )
+    ).toEqual(models.map(() => ['discount-ultra x0.5']))
   })
 
   it('leaves every other display group empty for unlisted models', () => {
