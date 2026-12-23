@@ -46,6 +46,7 @@ describe('pricing display groups', () => {
       [
         'free',
         'special-price',
+        'gpt-special-price',
         'discount-plus',
         'discount-pro',
         'discount-max',
@@ -56,6 +57,7 @@ describe('pricing display groups', () => {
     ).toEqual([
       'free x0',
       'special-price x0.025',
+      'gpt-special-price x0.05',
       'discount-plus x0.1',
       'discount-pro x0.2',
       'discount-max x0.4',
@@ -69,10 +71,15 @@ describe('pricing display groups', () => {
     expect(
       getModelDisplayGroups(
         pricingModel({
-          enable_groups: ['vip', 'discount-pro', 'special-price'],
+          enable_groups: [
+            'vip',
+            'discount-pro',
+            'special-price',
+            'gpt-special-price',
+          ],
         })
       )
-    ).toEqual(['special-price', 'discount-pro'])
+    ).toEqual(['special-price', 'gpt-special-price', 'discount-pro'])
   })
 
   it('assigns only the configured models to special-price', () => {
@@ -158,6 +165,7 @@ describe('pricing display groups', () => {
     expect(PRICING_DISPLAY_GROUP_IDS).toEqual([
       'free',
       'special-price',
+      'gpt-special-price',
       'discount-plus',
       'discount-pro',
       'discount-max',

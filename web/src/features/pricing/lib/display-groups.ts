@@ -21,6 +21,7 @@ import type { PricingModel } from '../types'
 export const PRICING_DISPLAY_GROUP_IDS = [
   'free',
   'special-price',
+  'gpt-special-price',
   'discount-plus',
   'discount-pro',
   'discount-max',
@@ -41,6 +42,7 @@ export const PRICING_DISPLAY_GROUPS: readonly PricingDisplayGroupDefinition[] =
   [
     { id: 'free', ratio: 0 },
     { id: 'special-price', ratio: 0.025 },
+    { id: 'gpt-special-price', ratio: 0.05 },
     { id: 'discount-plus', ratio: 0.1 },
     { id: 'discount-pro', ratio: 0.2 },
     { id: 'discount-max', ratio: 0.4 },
