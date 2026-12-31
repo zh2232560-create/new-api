@@ -303,11 +303,16 @@ export function getDynamicPriceEntries(
   }
 
   if (isTaskPricingTier(tier) && options.usageSchema) {
+    const hasVariablePrice = Object.values(tier.unitPrices).some(
+      (price) => Number.isFinite(Number(price)) && Number(price) > 0
+    )
+    const constantOnlyRequestPrice = tier.constant > 0 && !hasVariablePrice
     const usageEntries: DynamicPriceEntry[] = getTaskNumberFields(
       options.usageSchema
     ).flatMap(([field, definition]) => {
       const value = Number(tier.unitPrices[field])
       if (!Number.isFinite(value) || value < 0 || !definition.unit) return []
+      if (constantOnlyRequestPrice && value === 0) return []
       return [
         {
           key: field,
@@ -327,8 +332,8 @@ export function getDynamicPriceEntries(
       usageEntries.push({
         key: 'constant',
         field: 'constant',
-        label: 'Additional charge',
-        shortLabel: 'Additional charge',
+        label: constantOnlyRequestPrice ? 'Price per request' : 'Additional charge',
+        shortLabel: constantOnlyRequestPrice ? 'Per-call' : 'Additional charge',
         labelKind: 'i18n',
         value: tier.constant,
         formatted: formatTaskUsageUnitPrice(tier.constant, options),
@@ -457,11 +462,16 @@ export function getDynamicPricingSummary(
           .map((entry) => `${entry.field}:${entry.unit}`)
       )
     )
-    const primary = entries.filter(
+    let primary = entries.filter(
       (entry) =>
         (entry.unit !== 'request' && entry.unit !== 'image') ||
         entry.field === 'modelPrice'
     )
+    if (primary.length === 0) {
+      primary = entries.filter(
+        (entry) => entry.unit === 'request' || entry.unit === 'image'
+      )
+    }
     primary.sort(
       (a, b) => Number(primaryKeys.has(b.key)) - Number(primaryKeys.has(a.key))
     )
@@ -478,11 +488,7 @@ export function getDynamicPricingSummary(
       rawExpression: summaries[0]?.rawExpression ?? '',
       entries,
       primaryEntries: primary,
-      secondaryEntries: entries.filter(
-        (entry) =>
-          (entry.unit === 'request' || entry.unit === 'image') &&
-          entry.field !== 'modelPrice'
-      ),
+      secondaryEntries: entries.filter((entry) => !primary.includes(entry)),
       isTaskUsage: true,
       providerCount: variants.length >= 2 ? variants.length : undefined,
       hasUnconfiguredProviders: variants.some((variant) =>
@@ -557,6 +563,31 @@ export function getDynamicPricingSummary(
     })
   }
   const rawExpression = model.billing_expr || ''
+  const taskUsageVariableEntries = entries.filter(
+    (entry) => entry.unit !== 'request' && entry.unit !== 'image'
+  )
+  const taskUsagePrimaryEntries =
+    taskUsageVariableEntries.length > 0
+      ? taskUsageVariableEntries
+      : entries.filter(
+          (entry) => entry.unit === 'request' || entry.unit === 'image'
+        )
+  const primaryEntries = isTaskUsage
+    ? taskUsagePrimaryEntries
+    : entries.filter(
+        (entry) =>
+          entry.unit === 'request' ||
+          entry.unit === 'image' ||
+          PRIMARY_DYNAMIC_FIELDS.has(entry.field)
+      )
+  const secondaryEntries = isTaskUsage
+    ? entries.filter((entry) => !taskUsagePrimaryEntries.includes(entry))
+    : entries.filter(
+        (entry) =>
+          entry.unit !== 'request' &&
+          entry.unit !== 'image' &&
+          !PRIMARY_DYNAMIC_FIELDS.has(entry.field)
+      )
 
   return {
     tiers,
@@ -566,26 +597,8 @@ export function getDynamicPricingSummary(
     isSpecialExpression: rawExpression.trim().length > 0 && tiers.length === 0,
     rawExpression,
     entries,
-    primaryEntries: isTaskUsage
-      ? entries.filter(
-          (entry) => entry.unit !== 'request' && entry.unit !== 'image'
-        )
-      : entries.filter(
-          (entry) =>
-            entry.unit === 'request' ||
-            entry.unit === 'image' ||
-            PRIMARY_DYNAMIC_FIELDS.has(entry.field)
-        ),
-    secondaryEntries: isTaskUsage
-      ? entries.filter(
-          (entry) => entry.unit === 'request' || entry.unit === 'image'
-        )
-      : entries.filter(
-          (entry) =>
-            entry.unit !== 'request' &&
-            entry.unit !== 'image' &&
-            !PRIMARY_DYNAMIC_FIELDS.has(entry.field)
-        ),
+    primaryEntries,
+    secondaryEntries,
     isTaskUsage,
     isTimePricing: timeTiers !== null,
     ...(isMixedBilling ? { isMixedBilling } : {}),

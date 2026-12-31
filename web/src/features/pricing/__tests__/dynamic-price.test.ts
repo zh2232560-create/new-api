@@ -343,6 +343,29 @@ describe('task dynamic pricing', () => {
     assert.equal(isTokenBasedModel(model), false)
   })
 
+  test('shows fixed per-request pricing for task tiers with only a constant charge', () => {
+    const model = pricingModel({
+      billing_mode: 'tiered_expr',
+      billing_expr: 'tier("base", 4.5 + u("duration") * 0)',
+      billing_usage_schema: {
+        duration: { type: 'number', unit: 'second' },
+      },
+    })
+
+    const summary = getDynamicPricingSummary(model, summaryOptions)
+
+    assert.ok(summary)
+    assert.equal(summary.entries.length, 1)
+    assert.equal(summary.primaryEntries.length, 1)
+    const requestEntry = summary.primaryEntries[0]
+    assert.ok(requestEntry)
+    assert.equal(requestEntry.unit, 'request')
+    assert.equal(requestEntry.label, 'Price per request')
+    assert.equal(requestEntry.shortLabel, 'Per-call')
+    assert.equal(requestEntry.value, 4.5)
+    assert.equal(summary.secondaryEntries.length, 0)
+  })
+
   test('labels task token usage prices without changing chat token units', () => {
     const model = pricingModel({
       billing_mode: 'tiered_expr',

@@ -394,9 +394,16 @@ export function DynamicPricingBreakdown({
       if (
         tiers.some((tier) => isTaskBreakdownTier(tier) && tier.constant > 0)
       ) {
+        const taskTiers = tiers.filter(isTaskBreakdownTier)
+        const constantOnly = taskTiers.every(
+          (tier) =>
+            !Object.values(tier.unitPrices).some(
+              (price) => Number.isFinite(Number(price)) && Number(price) > 0
+            )
+        )
         fields.push({
           id: 'constant',
-          label: 'Additional charge',
+          label: constantOnly ? 'Price per request' : 'Additional charge',
           labelKind: 'i18n',
           unit: 'request',
           value: (tier: BreakdownTier) =>

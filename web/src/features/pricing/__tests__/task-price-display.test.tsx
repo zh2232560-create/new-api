@@ -98,7 +98,27 @@ const model: PricingModel = {
     },
   },
 }
+const perRequestTaskModel: PricingModel = {
+  ...model,
+  model_name: 'T1-seedance-2.5-720',
+  billing_expr: 'tier("base", 4.5 + u("duration") * 0)',
+  billing_usage_schema: {
+    duration: {
+      type: 'number',
+      unit: 'second',
+      description: { en: 'Video generation unit price', zh: '视频生成单价' },
+    },
+  },
+}
 const clients: QueryClient[] = []
+
+it('shows a task model constant charge as a per-request price', () => {
+  render(<ModelCard model={perRequestTaskModel} onClick={vi.fn()} />)
+  expect(screen.getByText('Price per request')).toBeVisible()
+  expect(screen.getByText('$4.5')).toBeVisible()
+  expect(screen.getByText('/ request')).toBeVisible()
+  expect(screen.queryByText('/ s')).not.toBeInTheDocument()
+})
 
 it('falls back for omitted count labels and preserves canonical units for other quantities', () => {
   expect(taskUsageUnitLabel({ unit: 'count' }, 'zhCN', '次')).toBe('次')
