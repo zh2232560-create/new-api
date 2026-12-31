@@ -76,6 +76,15 @@ func TestPricingAliasCarriesPluginUsageSchemaAndTailExpr(t *testing.T) {
 	_, err := jsplugin.DefaultRegistry.Register(source, jsplugin.Options{})
 	require.NoError(t, err)
 	t.Cleanup(func() { jsplugin.DefaultRegistry.Unregister(pluginKey) })
+	require.NoError(t, DB.Create(&Model{
+		ModelName: "pricing-usage-model",
+		Tags:      "视频模型",
+		Icon:      "ByteDance.Color",
+		VendorID:  2,
+		Endpoints: `{"openai-video":{"path":"/v1/videos","method":"POST"}}`,
+		Status:    1,
+		NameRule:  NameRuleExact,
+	}).Error)
 
 	mapping := `{"alias-model":"pricing-usage-model"}`
 	channel := &Channel{
@@ -115,6 +124,10 @@ func TestPricingAliasCarriesPluginUsageSchemaAndTailExpr(t *testing.T) {
 	assert.Equal(t, `u("seconds")`, pricing["alias-model"].BillingExpr)
 	assert.Equal(t, "tiered_expr", pricing["pricing-usage-model"].BillingMode)
 	assert.Equal(t, `u("seconds")`, pricing["pricing-usage-model"].BillingExpr)
+	assert.Equal(t, "视频模型", pricing["alias-model"].Tags)
+	assert.Equal(t, "ByteDance.Color", pricing["alias-model"].Icon)
+	assert.Equal(t, 2, pricing["alias-model"].VendorID)
+	assert.Contains(t, pricing["alias-model"].SupportedEndpointTypes, constant.EndpointTypeOpenAIVideo)
 
 	ownMapping := `{"alias-own-expr":"pricing-usage-model"}`
 	own := &Channel{

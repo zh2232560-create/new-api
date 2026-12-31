@@ -205,6 +205,31 @@ func updatePricing() {
 		names = append(names, ability.Model)
 	}
 	metaMap := resolveModelMetadata(allMeta, names)
+	pluginGeneration := jsplugin.DefaultRegistry.Generation()
+	aliasDeclared := make(map[string]string)
+	declaredNames := make([]string, 0)
+	for _, name := range names {
+		if _, exists := metaMap[name]; exists {
+			continue
+		}
+		target, ok := ResolveTaskModelAlias(pluginGeneration, name)
+		if !ok || target.Declared == "" || target.Declared == name {
+			continue
+		}
+		if _, seen := aliasDeclared[name]; seen {
+			continue
+		}
+		aliasDeclared[name] = target.Declared
+		declaredNames = append(declaredNames, target.Declared)
+	}
+	if len(declaredNames) > 0 {
+		declaredMeta := resolveModelMetadata(allMeta, declaredNames)
+		for alias, declared := range aliasDeclared {
+			if meta, exists := declaredMeta[declared]; exists {
+				metaMap[alias] = meta
+			}
+		}
+	}
 
 	// 预加载供应商
 	var vendors []Vendor
@@ -325,7 +350,6 @@ func updatePricing() {
 	}
 
 	pricingMap = make([]Pricing, 0)
-	pluginGeneration := jsplugin.DefaultRegistry.Generation()
 	for model, groups := range modelGroupsMap {
 		pricing := Pricing{
 			ModelName:              model,
